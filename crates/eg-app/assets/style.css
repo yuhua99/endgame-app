@@ -66,6 +66,23 @@ button.ghost { background: transparent; color: var(--text); border: 1px solid va
 .cards { columns: 380px; column-gap: 16px; }
 .cards.wide { columns: 460px; }
 .cards .card { break-inside: avoid; }
+.card h2 + .hint { margin: 0 0 12px; }
+/* A section that starts closed: a bar that looks like a card, with a chevron; its content shows below when open. */
+.fold > summary {
+  display: flex; align-items: center; gap: 16px; cursor: pointer; list-style: none;
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px;
+}
+/* The column layout above drops the last card's bottom margin. */
+.cards + .fold { margin-top: 16px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary:hover { border-color: var(--muted); }
+.fold > summary > div { flex: 1; }
+.fold > summary .hint { margin: 4px 0 0; }
+.fold > summary::after {
+  content: ""; width: 8px; height: 8px; margin: 0 6px; border: solid var(--muted); border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg); transition: transform .15s;
+}
+.fold[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 /* Rows of a narrow card, in a column of cards or on a card marked as a form. */
 .cards .row, .form .row { grid-template-columns: 140px minmax(0, 1fr) auto; }
 .cards .row .label, .form .row .label { overflow-wrap: anywhere; }

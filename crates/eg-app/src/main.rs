@@ -4,6 +4,7 @@
 
 mod advanced;
 mod connect;
+mod debug;
 mod device;
 mod editable;
 mod endgame;

@@ -65,20 +65,17 @@ pub fn AdvancedTab(session: Signal<Option<Session>>, visible: ReadSignal<bool>) 
                     h2 { "{module}" }
                     for p in list {
                         div { class: "param", key: "{p.key}",
-                            {param_row(p.clone(), busy, ed)}
-                            span { class: "reset-slot",
-                                if differs(&p.key) {
-                                    button {
-                                        class: "ghost small",
-                                        title: "Reset to default ({p.default})",
-                                        disabled: busy || dirty,
-                                        onclick: {
-                                            let key = p.key.clone();
-                                            move |_| reset(key.clone())
-                                        },
-                                        "Reset"
-                                    }
-                                }
+                            {
+                                param_with_reset(
+                                    p.clone(),
+                                    busy,
+                                    dirty,
+                                    differs(&p.key),
+                                    ed,
+                                    move |key| {
+                                        spawn(reset(key));
+                                    },
+                                )
                             }
                         }
                     }
@@ -96,6 +93,33 @@ pub fn AdvancedTab(session: Signal<Option<Session>>, visible: ReadSignal<bool>) 
             on_apply: move |_| {
                 spawn(apply());
             },
+        }
+    }
+}
+
+/// A parameter's row, plus a Reset button where the device value differs from the default.
+pub(crate) fn param_with_reset(
+    p: Param,
+    busy: bool,
+    dirty: bool,
+    differs: bool,
+    ed: crate::editable::Editable<Vec<Param>>,
+    on_reset: impl Fn(String) + 'static,
+) -> Element {
+    let default = p.default;
+    let key = p.key.clone();
+    rsx! {
+        {param_row(p, busy, ed)}
+        span { class: "reset-slot",
+            if differs {
+                button {
+                    class: "ghost small",
+                    title: "Reset to default ({default})",
+                    disabled: busy || dirty,
+                    onclick: move |_| on_reset(key.clone()),
+                    "Reset"
+                }
+            }
         }
     }
 }

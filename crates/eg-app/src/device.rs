@@ -5,6 +5,7 @@ use eg_device::board::{self, Battery, Output};
 use eg_device::Session;
 
 use crate::advanced::AdvancedTab;
+use crate::debug::DebugTab;
 use crate::keymap::KeymapTab;
 use crate::lighting::LightingTab;
 use crate::logs::{self, LogsTab};
@@ -23,10 +24,12 @@ enum Tab {
     Profiles,
     Lighting,
     Logs,
+    Debug,
 }
 
 impl Tab {
-    const ALL: [Tab; 6] = [Tab::Sensor, Tab::Advanced, Tab::Keymap, Tab::Profiles, Tab::Lighting, Tab::Logs];
+    const ALL: [Tab; 7] =
+        [Tab::Sensor, Tab::Advanced, Tab::Keymap, Tab::Profiles, Tab::Lighting, Tab::Logs, Tab::Debug];
 
     fn title(self) -> &'static str {
         match self {
@@ -36,6 +39,7 @@ impl Tab {
             Tab::Profiles => "Profiles",
             Tab::Lighting => "Lighting",
             Tab::Logs => "Logs",
+            Tab::Debug => "Debug",
         }
     }
 }
@@ -135,6 +139,7 @@ pub fn DevicePage(session: Signal<Option<Session>>, connect_status: Signal<Strin
                                 Tab::Profiles => rsx! { ProfilesTab { session, visible: tab() == t, keymap_changed } },
                                 Tab::Lighting => rsx! { LightingTab { session, visible: tab() == t } },
                                 Tab::Logs => rsx! { LogsTab { session, log } },
+                                Tab::Debug => rsx! { DebugTab { session, visible: tab() == t } },
                             }
                         }
                     }

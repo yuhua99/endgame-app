@@ -27,7 +27,9 @@ pub const MULTIPLIER_RANGE: RangeInclusive<u32> = 1..=5;
 /// this many pattern values (its build default).
 pub const FEEDBACK_MS_MAX: u32 = u16::MAX as u32;
 pub const PATTERN_MAX: usize = 8;
-const FRAME_SYNC: &str = "p2sm/frame_sync";
+/// For `surface_stats`: the device answers only after the window, and the shell gives up after 10 s.
+pub const SURFACE_STATS_MS: RangeInclusive<u32> = 500..=8000;
+pub(crate) const FRAME_SYNC: &str = "p2sm/frame_sync";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SensorSettings {
@@ -128,6 +130,46 @@ pub fn parse_surface(out: &str) -> Result<Vec<Surface>> {
         return Err(Error::Parse { cmd: "sensor surface".into(), output: out.into() });
     }
     Ok(readings)
+}
+
+/// One sensor's surface quality over a window, from the motion reads in it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SurfaceStats {
+    pub sensor: u32,
+    /// Motion reads in the window. 0 when the sensor saw no motion; then the others are 0 too.
+    pub samples: u32,
+    pub min: u32,
+    pub avg: u32,
+    pub max: u32,
+}
+
+/// Surface quality of each sensor over the next `ms` milliseconds, while the ball is rolled.
+pub async fn surface_stats(shell: &Shell, ms: u32) -> Result<Vec<SurfaceStats>> {
+    let cmd = format!("sensor surface --accum-ms {ms}");
+    let out = shell.exec(&cmd).await?;
+    parse_surface_stats(&out).ok_or(Error::Parse { cmd, output: out })
+}
+
+/// One "Sensor #0: 120/240/180 of 361 (min/max/avg) over 523 samples" or
+/// "Sensor #1: no samples (...)" line per sensor. Format from the firmware source; not yet recorded.
+pub fn parse_surface_stats(out: &str) -> Option<Vec<SurfaceStats>> {
+    let readings: Vec<SurfaceStats> = out
+        .lines()
+        .filter_map(|line| {
+            let (sensor, rest) = line.trim().strip_prefix("Sensor #")?.split_once(':')?;
+            let sensor = sensor.parse().ok()?;
+            let rest = rest.trim();
+            if rest.starts_with("no samples") {
+                return Some(SurfaceStats { sensor, samples: 0, min: 0, avg: 0, max: 0 });
+            }
+            let (values, rest) = rest.split_once(" of ")?;
+            let mut values = values.split('/').map(|v| v.parse().ok());
+            let (min, max, avg) = (values.next()??, values.next()??, values.next()??);
+            let samples = rest.split_once(" over ")?.1.strip_suffix(" samples")?.parse().ok()?;
+            Some(SurfaceStats { sensor, samples, min, avg, max })
+        })
+        .collect();
+    (!readings.is_empty()).then_some(readings)
 }
 
 /// The "[ID 0] Name [scroll]" blocks of `p2sm status`; `None` if one is not understood.
@@ -394,6 +436,19 @@ mod tests {
         );
         let err = parse_surface("Sensor #1: movement = 412/728").unwrap_err();
         assert!(matches!(err, Error::Parse { cmd, .. } if cmd == "sensor surface"));
+    }
+
+    #[test]
+    fn parses_surface_stats() {
+        let out = "Sensor #0: 120/240/180 of 361 (min/max/avg) over 523 samples\nSensor #1: no samples (move pointer during the test)\n";
+        assert_eq!(
+            parse_surface_stats(out).unwrap(),
+            [
+                SurfaceStats { sensor: 0, samples: 523, min: 120, avg: 180, max: 240 },
+                SurfaceStats { sensor: 1, samples: 0, min: 0, avg: 0, max: 0 },
+            ]
+        );
+        assert_eq!(parse_surface_stats("Invalid duration: x (1..60000 ms)"), None);
     }
 
     #[test]

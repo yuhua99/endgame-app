@@ -164,12 +164,20 @@ pub fn SensorTab(session: Signal<Option<Session>>, visible: ReadSignal<bool>) ->
             }
         }
         if !f.behaviors.is_empty() {
-            p { class: "placeholder",
-                "The behaviors below change a sensitivity when their key is pressed or their encoder is turned. Assign them in the Keymap tab."
-            }
-            div { class: "cards",
-                for (i, b) in f.behaviors.iter().enumerate() {
-                    {behavior_card(ed, i, b, busy)}
+            // Closed at first: these matter only to someone who steps a sensitivity from the device.
+            details { class: "fold",
+                summary {
+                    div {
+                        strong { "Adjusting sensitivity with keys" }
+                        p { class: "hint",
+                            "Step size, limits, and vibration of the key and encoder actions that change the sensitivity above. Assign them in the Keymap tab."
+                        }
+                    }
+                }
+                div { class: "cards",
+                    for (i, b) in f.behaviors.iter().enumerate() {
+                        {behavior_card(ed, i, b, busy)}
+                    }
                 }
             }
         }
@@ -198,9 +206,11 @@ fn behavior_card(ed: Editable<SensorSettings>, i: usize, b: &Behavior, busy: boo
     let above_lowest = b.min_step as i32 + 1;
     let pattern = b.pattern.iter().map(i32::to_string).collect::<Vec<_>>().join(", ");
     let pattern_max = sensor::PATTERN_MAX;
+    let target = if b.scroll { "Twist scroll" } else { "Pointer" };
     rsx! {
         section { class: "card",
             h2 { "{b.name}" }
+            p { class: "hint", "Steps the {target} sensitivity" }
             Number {
                 label: "Step (0.1 %)",
                 disabled: busy,

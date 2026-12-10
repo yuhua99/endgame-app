@@ -55,10 +55,10 @@ endgame-app/
     eg-shell/      src/{lib, framer, client}.rs
     eg-studio/     src/{lib, framing, client}.rs, build.rs (prost), proto/ (zmk-studio-messages)
     eg-device/     src/{lib, session}.rs
-                   src/{sensor, rtcfg, profiles, lighting, board, keymap, firmware}.rs   features
+                   src/{sensor, rtcfg, debug, profiles, lighting, board, keymap, firmware}.rs   features
                    tests/fixtures/v1.6.2/*.txt                       recorded device output
     eg-app/        src/{main, connect, device}.rs                    app, connect page, device page
-                   src/{sensor, advanced, keymap, profiles, lighting, logs}.rs   tabs
+                   src/{sensor, advanced, keymap, profiles, lighting, logs, debug}.rs   tabs
                    src/{editable, widgets, endgame, hid}.rs          form state, form rows, trackball drawing, HID usages
                    src/update.rs                                     latest firmware release on GitHub
                    assets/{style.css, hid_usages.tsv, behavior_short_names.tsv}   tables from zmk-studio, keep NOTICE
@@ -126,8 +126,9 @@ The connection closes when the last clone drops.
 
 | Module | Covers | Over |
 |---|---|---|
-| `sensor` | sensitivity, twist, SMA, sync window, rotation, frame sync, sensitivity behaviors; surface quality | shell: `p2sm`, `rrl`, `plane`, `rtcfg`, `sensor surface` |
+| `sensor` | sensitivity, twist, SMA, sync window, rotation, frame sync, sensitivity behaviors; surface quality, live and over a window | shell: `p2sm`, `rrl`, `plane`, `rtcfg`, `sensor surface` |
 | `rtcfg` | runtime parameters as a generic list | shell: `rtcfg` |
+| `debug` | the `rtcfg` parameters that matter for unsteady tracking, each with the reason | shell: `rtcfg` |
 | `profiles` | keymap slots, output assignments, autoswitch, OS mode | shell: `keymap`, `bistable`, `rtcfg`; asks Studio about unsaved edits |
 | `lighting` | light and vibration per event, light switch, brightness, RGB support and override | shell: `argb`, `board rgb`, `board layers`, `rtcfg` |
 | `board` | battery, active output | shell: `board status`, `board output` |
@@ -152,10 +153,11 @@ pub async fn apply(shell: &Shell, saved: &SensorSettings, new: &SensorSettings) 
 - `App` holds a `Signal<Option<Session>>`: `None` shows the connect page, `Some` the device page (top bar and tabs). Pages and tabs get the signal as a prop.
 - Dioxus signals are not `Send`; `eg-device` never sees them.
 - A tab is mounted on first visit and then only hidden, so switching tabs never cancels a running operation.
-- Sensor, Advanced, and Lighting keep an `Editable<T>`: `saved` mirrors the device, `form` holds the edits, Apply sends the difference. They read the device again when reopened without edits.
+- Sensor, Advanced, Lighting, and Debug keep an `Editable<T>`: `saved` mirrors the device, `form` holds the edits, Apply sends the difference. They read the device again when reopened without edits.
 - Polling lives here: surface quality every 100 ms while the Sensor tab is visible, battery and active output every 5 s. Both use `exec_bg`.
 - The 5 s poll is also the heartbeat: when it fails (link closed, or no answer within the shell timeout), the app drops the session and shows the connect page with the reason.
 - When the device page mounts it asks GitHub once for the latest release of `efogtech/endgame-trackball-config` (the repo Marshmellow checks; tags look like `endgame-1.6.2`). If it is newer than the device's firmware, the top bar links to the releases page. A failed request shows nothing.
+- The Debug tab measures surface quality per sensor while the user rolls the ball (`sensor surface --accum-ms N`, at most 8 s so the answer beats the shell timeout) and keeps every result in the tab for comparison.
 - The device page subscribes to the shell log when it mounts; the Logs tab shows it and sends typed commands.
 
 ### Data flow (Apply)
