@@ -126,23 +126,7 @@ pub fn SensorTab(session: Signal<Option<Session>>, visible: ReadSignal<bool>) ->
                 }
             }
             section { class: "card",
-                h2 { "Smoothing" }
-                Toggle {
-                    label: "SMA smoothing",
-                    disabled: busy,
-                    checked: f.sma_on,
-                    on_change: move |v: bool| ed.edit(|s| s.sma_on = v),
-                }
-                Slider {
-                    label: "Window",
-                    disabled: busy,
-                    value: f.sma_window as f64,
-                    min: *sensor::SMA_WINDOW_RANGE.start() as f64,
-                    max: *sensor::SMA_WINDOW_RANGE.end() as f64,
-                    step: 1.0,
-                    unit: " samples",
-                    on_change: move |v: f64| ed.edit(|s| s.sma_window = v.round() as u32),
-                }
+                h2 { "Report sync" }
                 Slider {
                     label: "Sync window",
                     disabled: busy,
@@ -152,14 +136,6 @@ pub fn SensorTab(session: Signal<Option<Session>>, visible: ReadSignal<bool>) ->
                     step: 1.0,
                     unit: " ms",
                     on_change: move |v: f64| ed.edit(|s| s.sync_ms = v.round() as u32),
-                }
-                if let Some(on) = f.frame_sync {
-                    Toggle {
-                        label: "Frame sync",
-                        disabled: busy,
-                        checked: on,
-                        on_change: move |v: bool| ed.edit(|s| s.frame_sync = Some(v)),
-                    }
                 }
             }
         }

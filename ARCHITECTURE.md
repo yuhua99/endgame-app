@@ -126,7 +126,7 @@ The connection closes when the last clone drops.
 
 | Module | Covers | Over |
 |---|---|---|
-| `sensor` | sensitivity, twist, SMA, sync window, rotation, frame sync, sensitivity behaviors; surface quality, live and over a window | shell: `p2sm`, `rrl`, `plane`, `rtcfg`, `sensor surface` |
+| `sensor` | sensitivity, twist, sync window, rotation, sensitivity behaviors; surface quality, live and over a window | shell: `p2sm`, `rrl`, `plane`, `sensor surface` |
 | `rtcfg` | runtime parameters as a generic list | shell: `rtcfg` |
 | `debug` | the `rtcfg` parameters that matter for unsteady tracking, each with the reason | shell: `rtcfg` |
 | `profiles` | keymap slots, output assignments, autoswitch, OS mode | shell: `keymap`, `bistable`, `rtcfg`; asks Studio about unsaved edits |
@@ -139,7 +139,7 @@ Settings modules have the same shape:
 
 ```rust
 // sensor.rs
-pub struct SensorSettings { /* pointer_pct, twist_on, twist_reverse, twist_pct, sync_ms, plane_deg, sma_window, ... */ }
+pub struct SensorSettings { /* pointer_pct, twist_on, twist_reverse, twist_pct, sync_ms, plane_deg, ... */ }
 pub fn parse(status: &str, pointer: &str, rrl: &str, plane: Option<&str>) -> Result<SensorSettings>; // pure
 pub fn diff(old: &SensorSettings, new: &SensorSettings) -> Vec<String>; // pure: commands for the edited fields
 pub async fn read(shell: &Shell) -> Result<SensorSettings>;

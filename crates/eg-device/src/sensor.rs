@@ -1,6 +1,6 @@
-//! Sensor settings: pointer and twist-scroll sensitivity, twist scroll, SMA smoothing,
-//! report sync window, frame sync, pointer plane rotation, and the behaviors that change
-//! sensitivity from a key. Also the live surface quality readout.
+//! Sensor settings: pointer and twist-scroll sensitivity, twist scroll, report sync window,
+//! pointer plane rotation, and the behaviors that change sensitivity from a key. Also the
+//! live surface quality readout.
 //!
 //! Commands and value formats follow Marshmellow UI. `p2sm status` and
 //! `p2sm sens pointer get` outputs are recorded from firmware v1.6.2 (tests/fixtures);
@@ -11,12 +11,11 @@ use std::ops::RangeInclusive;
 
 use eg_shell::Shell;
 
-use crate::{exec_checked, exec_optional, fields, rtcfg, Error, Result};
+use crate::{exec_checked, exec_optional, fields, Error, Result};
 
 /// Ranges used by Marshmellow UI's controls, in the units of the fields below.
 pub const POINTER_RANGE: RangeInclusive<u32> = 10..=1000;
 pub const TWIST_RANGE: RangeInclusive<u32> = 1..=1000;
-pub const SMA_WINDOW_RANGE: RangeInclusive<u32> = 2..=12;
 pub const SYNC_MS_RANGE: RangeInclusive<u32> = 0..=10;
 /// Not taken from Marshmellow (it uses a free text field).
 pub const PLANE_DEG_RANGE: RangeInclusive<i32> = -180..=180;
@@ -29,7 +28,6 @@ pub const FEEDBACK_MS_MAX: u32 = u16::MAX as u32;
 pub const PATTERN_MAX: usize = 8;
 /// For `surface_stats`: the device answers only after the window, and the shell gives up after 10 s.
 pub const SURFACE_STATS_MS: RangeInclusive<u32> = 500..=8000;
-pub(crate) const FRAME_SYNC: &str = "p2sm/frame_sync";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SensorSettings {
@@ -39,15 +37,10 @@ pub struct SensorSettings {
     pub twist_reversed: bool,
     /// Twist scroll sensitivity in 0.1 % units.
     pub twist: u32,
-    pub sma_on: bool,
-    /// SMA smoothing window in samples.
-    pub sma_window: u32,
     /// Report rate limiter sync window in ms.
     pub sync_ms: u32,
     /// Pointer plane rotation in degrees; `None` if the firmware reports no angle.
     pub plane_deg: Option<i32>,
-    /// Frame sync of the two sensors (an `rtcfg` parameter); `None` if the firmware lacks it.
-    pub frame_sync: Option<bool>,
     pub behaviors: Vec<Behavior>,
 }
 
@@ -81,8 +74,7 @@ pub async fn read(shell: &Shell) -> Result<SensorSettings> {
     let pointer = shell.exec("p2sm sens pointer get").await?;
     let rrl = shell.exec("rrl get").await?;
     let plane = exec_optional(shell, "plane get pointer").await?;
-    let frame_sync = rtcfg::get(shell, FRAME_SYNC).await?.map(|v| v != 0);
-    Ok(SensorSettings { frame_sync, ..parse(&status, &pointer, &rrl, plane.as_deref())? })
+    parse(&status, &pointer, &rrl, plane.as_deref())
 }
 
 /// Sends the settings that differ between `saved` (what the edits started from) and `new`,
@@ -141,6 +133,8 @@ pub struct SurfaceStats {
     pub min: u32,
     pub avg: u32,
     pub max: u32,
+    /// Total dx and dy the sensor reported in the window; `None` if the firmware does not report it.
+    pub motion: Option<(i32, i32)>,
 }
 
 /// Surface quality of each sensor over the next `ms` milliseconds, while the ball is rolled.
@@ -151,8 +145,15 @@ pub async fn surface_stats(shell: &Shell, ms: u32) -> Result<Vec<SurfaceStats>> 
 }
 
 /// One "Sensor #0: 120/240/180 of 361 (min/max/avg) over 523 samples" or
-/// "Sensor #1: no samples (...)" line per sensor. Format from the firmware source; not yet recorded.
+/// "Sensor #1: no samples (...)" line per sensor, each optionally followed by
+/// "Sensor #0 motion: dx=1530 dy=-42". Format from the firmware source; not yet recorded.
 pub fn parse_surface_stats(out: &str) -> Option<Vec<SurfaceStats>> {
+    let motion = |sensor: u32| {
+        out.lines().find_map(|line| {
+            let (dx, dy) = line.trim().strip_prefix(&format!("Sensor #{sensor} motion: dx="))?.split_once(" dy=")?;
+            Some((dx.parse().ok()?, dy.parse().ok()?))
+        })
+    };
     let readings: Vec<SurfaceStats> = out
         .lines()
         .filter_map(|line| {
@@ -160,13 +161,13 @@ pub fn parse_surface_stats(out: &str) -> Option<Vec<SurfaceStats>> {
             let sensor = sensor.parse().ok()?;
             let rest = rest.trim();
             if rest.starts_with("no samples") {
-                return Some(SurfaceStats { sensor, samples: 0, min: 0, avg: 0, max: 0 });
+                return Some(SurfaceStats { sensor, samples: 0, min: 0, avg: 0, max: 0, motion: None });
             }
             let (values, rest) = rest.split_once(" of ")?;
             let mut values = values.split('/').map(|v| v.parse().ok());
             let (min, max, avg) = (values.next()??, values.next()??, values.next()??);
             let samples = rest.split_once(" over ")?.1.strip_suffix(" samples")?.parse().ok()?;
-            Some(SurfaceStats { sensor, samples, min, avg, max })
+            Some(SurfaceStats { sensor, samples, min, avg, max, motion: motion(sensor) })
         })
         .collect();
     (!readings.is_empty()).then_some(readings)
@@ -211,7 +212,6 @@ fn parse_behaviors(status: &str) -> Option<Vec<Behavior>> {
         .collect()
 }
 
-/// Everything but `frame_sync`, which `read` gets from `rtcfg`.
 pub fn parse(status: &str, pointer: &str, rrl: &str, plane: Option<&str>) -> Result<SensorSettings> {
     let bad = |cmd: &str, output: &str| Error::Parse { cmd: cmd.into(), output: output.into() };
     let flag = |key: &str, on: &str, off: &str| {
@@ -233,15 +233,10 @@ pub fn parse(status: &str, pointer: &str, rrl: &str, plane: Option<&str>) -> Res
         twist_on: flag("Twist scroll:", "enabled", "disabled").ok_or_else(|| bad("p2sm status", status))?,
         twist_reversed: flag("Twist reversed:", "yes", "no").ok_or_else(|| bad("p2sm status", status))?,
         twist: pct("Twist scroll:").ok_or_else(|| bad("p2sm status", status))?,
-        sma_on: flag("SMA smoothing:", "enabled", "disabled").ok_or_else(|| bad("p2sm status", status))?,
-        sma_window: fields(status, "SMA window:")
-            .find_map(|v| v.parse().ok())
-            .ok_or_else(|| bad("p2sm status", status))?,
         sync_ms: fields(rrl, "Sync window:")
             .find_map(|v| v.split_whitespace().next()?.parse().ok())
             .ok_or_else(|| bad("rrl get", rrl))?,
         plane_deg: plane.and_then(parse_angle),
-        frame_sync: None,
         behaviors: parse_behaviors(status).ok_or_else(|| bad("p2sm status", status))?,
     })
 }
@@ -263,20 +258,11 @@ pub fn diff(old: &SensorSettings, new: &SensorSettings) -> Vec<String> {
     if new.twist_reversed != old.twist_reversed {
         cmds.push("p2sm twist reverse".into());
     }
-    if new.sma_window != old.sma_window {
-        cmds.push(format!("p2sm sma window set {}", new.sma_window));
-    }
-    if new.sma_on != old.sma_on {
-        cmds.push(format!("p2sm sma {}", on_off(new.sma_on)));
-    }
     if new.sync_ms != old.sync_ms {
         cmds.push(format!("rrl set {}", new.sync_ms));
     }
     if let Some(deg) = new.plane_deg.filter(|_| new.plane_deg != old.plane_deg) {
         cmds.push(format!("plane set pointer {deg}"));
-    }
-    if let Some(on) = new.frame_sync.filter(|_| new.frame_sync != old.frame_sync) {
-        cmds.push(format!("rtcfg set {FRAME_SYNC} {}", on as u8));
     }
     for b in &new.behaviors {
         if old.behaviors.iter().find(|o| o.id == b.id) != Some(b) {
@@ -336,11 +322,8 @@ mod tests {
                 twist_on: true,
                 twist_reversed: false,
                 twist: 320,
-                sma_on: false,
-                sma_window: 3,
                 sync_ms: 4,
                 plane_deg: Some(-15),
-                frame_sync: None,
                 behaviors: Vec::new(),
             }
         );
@@ -377,6 +360,12 @@ mod tests {
                 pattern: vec![0, 10, 65, 25, 65, 25, 65],
             }
         );
+    }
+
+    #[test]
+    fn parses_status_without_sma() {
+        let status: String = STATUS.lines().filter(|l| !l.starts_with("SMA ")).map(|l| format!("{l}\n")).collect();
+        assert_eq!(parse(&status, POINTER, "Sync window: 4", Some("pointer: angle=-15")).unwrap(), sample());
     }
 
     #[test]
@@ -444,9 +433,14 @@ mod tests {
         assert_eq!(
             parse_surface_stats(out).unwrap(),
             [
-                SurfaceStats { sensor: 0, samples: 523, min: 120, avg: 180, max: 240 },
-                SurfaceStats { sensor: 1, samples: 0, min: 0, avg: 0, max: 0 },
+                SurfaceStats { sensor: 0, samples: 523, min: 120, avg: 180, max: 240, motion: None },
+                SurfaceStats { sensor: 1, samples: 0, min: 0, avg: 0, max: 0, motion: None },
             ]
+        );
+        let out = "Sensor #0: 120/240/180 of 361 (min/max/avg) over 523 samples\nSensor #0 motion: dx=1530 dy=-42\n";
+        assert_eq!(
+            parse_surface_stats(out).unwrap(),
+            [SurfaceStats { sensor: 0, samples: 523, min: 120, avg: 180, max: 240, motion: Some((1530, -42)) }]
         );
         assert_eq!(parse_surface_stats("Invalid duration: x (1..60000 ms)"), None);
     }
@@ -457,19 +451,11 @@ mod tests {
         assert!(diff(&old, &old).is_empty());
 
         let new =
-            SensorSettings { pointer: 300, twist_reversed: true, sma_on: true, plane_deg: Some(0), ..old.clone() };
+            SensorSettings { pointer: 300, twist_on: false, twist_reversed: true, plane_deg: Some(0), ..old.clone() };
         assert_eq!(
             diff(&old, &new),
-            ["p2sm sens pointer set 300", "p2sm twist reverse", "p2sm sma on", "plane set pointer 0"]
+            ["p2sm sens pointer set 300", "p2sm twist off", "p2sm twist reverse", "plane set pointer 0"]
         );
-    }
-
-    #[test]
-    fn diff_sets_frame_sync() {
-        let old = SensorSettings { frame_sync: Some(true), ..sample() };
-        let new = SensorSettings { frame_sync: Some(false), ..old.clone() };
-        assert_eq!(diff(&old, &new), ["rtcfg set p2sm/frame_sync 0"]);
-        assert!(diff(&old, &SensorSettings { frame_sync: None, ..old.clone() }).is_empty());
     }
 
     #[test]
