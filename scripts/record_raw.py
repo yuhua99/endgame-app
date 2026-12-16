@@ -4,9 +4,10 @@
 # ///
 """Records PMW3610 motion reads over USB for offline replay.
 
-Needs the raw-log firmware. uv run scripts/record_raw.py [port]
+Needs the raw-log firmware. [BALLS="black"] uv run scripts/record_raw.py [port]
 """
 import glob
+import os
 import sys
 import threading
 import time
@@ -73,7 +74,7 @@ mark("config")
 send("rtcfg list")
 send("curve dump")
 
-for ball in ("red", "black"):
+for ball in os.environ.get("BALLS", "red black").split():
     input(f"\n=== 換上 {ball} 球，按 Enter ===")
     for name, secs, hint in STEPS:
         input(f"[{ball}] {name}: {hint}（{secs} 秒）。按 Enter")
