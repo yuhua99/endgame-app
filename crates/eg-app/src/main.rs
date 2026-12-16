@@ -26,7 +26,11 @@ const CSS: &str = include_str!("../assets/style.css");
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let window = WindowBuilder::new().with_title("Endgame").with_inner_size(LogicalSize::new(1280.0, 720.0));
-    dioxus::LaunchBuilder::desktop().with_cfg(Config::new().with_window(window).with_menu(None)).launch(App);
+    let config = Config::new().with_window(window);
+    // macOS needs the default Edit menu for Cmd+C; elsewhere the webview handles Ctrl+C itself.
+    #[cfg(not(target_os = "macos"))]
+    let config = config.with_menu(None);
+    dioxus::LaunchBuilder::desktop().with_cfg(config).launch(App);
 }
 
 #[component]
