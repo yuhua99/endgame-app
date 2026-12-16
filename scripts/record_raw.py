@@ -30,11 +30,20 @@ STEPS = [
     ("free", 15, "平常怎麼用就怎麼用"),
 ]
 
-ports = sys.argv[1:] or glob.glob("/dev/cu.usbmodem*")
-if not ports:
-    sys.exit("找不到 /dev/cu.usbmodem*：確認 USB 已接上，或手動指定 port")
-port = ports[0]
-ser = serial.Serial(port, timeout=0.1)
+def open_shell(port):
+    s = serial.Serial(port, timeout=0.5)
+    s.reset_input_buffer()
+    s.write(b"\r\n")
+    if b"endgame$" in s.read(512):
+        return s
+    s.close()
+
+
+ser = next(filter(None, map(open_shell, sys.argv[1:] or sorted(glob.glob("/dev/cu.usbmodem*")))), None)
+if ser is None:
+    sys.exit("找不到回應 endgame$ 的 /dev/cu.usbmodem*：確認 USB 已接上且燒的是 rawlog 韌體")
+print("shell:", ser.port)
+ser.timeout = 0.1
 out = open(time.strftime("raw-%Y%m%d-%H%M%S.log"), "wb")
 lock = threading.Lock()
 
