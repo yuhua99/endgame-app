@@ -26,6 +26,10 @@ const PARAMS: &[(&str, &str)] = &[
         "p2sm/twist_exit_ms",
         "How long a twist lasts after it was last seen, in ms. The pointer does not move meanwhile.",
     ),
+    (
+        "p2sm/balance_tau_ms",
+        "Boosts the sensor that reads less, averaged over this many ms. 0 turns it off, to compare on a dark ball.",
+    ),
 ];
 
 pub async fn read(shell: &Shell) -> Result<Vec<Param>> {
