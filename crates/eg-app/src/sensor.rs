@@ -5,7 +5,7 @@ use dioxus::prelude::*;
 use eg_transport::DeviceInfo;
 use tokio::sync::mpsc::error::TryRecvError;
 
-use crate::stats::{self, Decoder, Sample, Segment, Sums, SENSORS};
+use crate::stats::{self, Agreement, Decoder, Sample, Segment, Sums, SENSORS};
 
 const REFRESH: Duration = Duration::from_millis(100);
 const WINDOW: Duration = Duration::from_millis(300);
@@ -14,6 +14,7 @@ const WINDOW: Duration = Duration::from_millis(300);
 struct Monitor {
     window: VecDeque<(Instant, Sample)>,
     total: [Sums; 2],
+    agreement: Agreement,
     lost: u64,
     recording: Option<Vec<Sample>>,
     segments: Vec<Segment>,
@@ -24,6 +25,7 @@ impl Monitor {
         self.lost = lost;
         for s in samples {
             self.total[s.sensor].add(&s);
+            self.agreement.add(&s);
             if let Some(r) = &mut self.recording {
                 r.push(s);
             }
@@ -120,8 +122,22 @@ pub fn SensorPage(device: Signal<Option<DeviceInfo>>, status: Signal<String>) ->
                 div { class: "card",
                     h2 { "Since reset" }
                     Table { sums: m.total, seconds: None }
+                    p { class: "muted",
+                        "Per 100 ms: Left / Right path "
+                        {m.agreement.path_ratio().map_or("–".into(), |r| format!("{r:.2}"))}
+                        ", mean |Left − Right| direction "
+                        {m.agreement.degrees().map_or("–".into(), |d| format!("{d:.1}°"))}
+                    }
                     Arrows { sums: m.total }
-                    button { class: "ghost", onclick: move |_| monitor.write().total = Default::default(), "Reset" }
+                    button {
+                        class: "ghost",
+                        onclick: move |_| {
+                            let mut m = monitor.write();
+                            m.total = Default::default();
+                            m.agreement = Default::default();
+                        },
+                        "Reset"
+                    }
                 }
                 div { class: "card",
                     h2 { "Record" }
@@ -169,7 +185,6 @@ fn Table(sums: [Sums; 2], seconds: Option<f64>) -> Element {
                 if seconds.is_some() { th { "Reads/s" } }
                 th { "Raw dx" }
                 th { "Raw dy" }
-                th { "Raw/read" }
                 th { "Direction" }
                 th { "Motion" }
             }
@@ -180,13 +195,12 @@ fn Table(sums: [Sums; 2], seconds: Option<f64>) -> Element {
                     if let Some(s) = seconds { td { "{sums[i].reads as f64 / s:.0}" } }
                     td { "{sums[i].dx}" }
                     td { "{sums[i].dy}" }
-                    td { "{(sums[i].dx as f64).hypot(sums[i].dy as f64) / f64::from(sums[i].reads.max(1)):.1}" }
                     td { {direction(i).map_or("–".into(), |a| format!("{a:.0}°"))} }
                     td { "{size[i]:.0}" }
                 }
             }
         }
-        p { class: "muted", "Left − Right: direction {diff}, motion ratio {ratio}" }
+        p { class: "muted", "Net Left − Right: direction {diff}, motion ratio {ratio}" }
     }
 }
 

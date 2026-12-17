@@ -75,6 +75,47 @@ pub fn motion(sensor: usize, s: &Sums) -> (f64, f64) {
     ((m[0] * dx + m[1] * dy) / 512.0, (m[2] * dx + m[3] * dy) / 512.0)
 }
 
+const AGREEMENT_WINDOW_US: u64 = 100_000;
+
+/// Per 100 ms window: each sensor's motion length, summed into a path that free rolling does not
+/// cancel, and |Left − Right| direction, averaged weighted by the smaller motion.
+#[derive(Clone, Copy, Default)]
+pub struct Agreement {
+    start_us: Option<u64>,
+    window: [Sums; 2],
+    path: [f64; 2],
+    weight: f64,
+    weighted: f64,
+}
+
+impl Agreement {
+    pub fn add(&mut self, s: &Sample) {
+        if self.start_us.is_some_and(|t| s.time_us >= t + AGREEMENT_WINDOW_US) {
+            let m = [motion(0, &self.window[0]), motion(1, &self.window[1])];
+            let size = m.map(|(x, y)| x.hypot(y));
+            self.path[0] += size[0];
+            self.path[1] += size[1];
+            let w = size[0].min(size[1]);
+            if w > 0.0 {
+                self.weight += w;
+                self.weighted += w * angle_diff(angle(m[0]), angle(m[1])).abs();
+            }
+            self.start_us = None;
+            self.window = Default::default();
+        }
+        self.start_us.get_or_insert(s.time_us);
+        self.window[s.sensor].add(s);
+    }
+
+    pub fn degrees(&self) -> Option<f64> {
+        (self.weight > 0.0).then(|| self.weighted / self.weight)
+    }
+
+    pub fn path_ratio(&self) -> Option<f64> {
+        (self.path[1] > 0.0).then(|| self.path[0] / self.path[1])
+    }
+}
+
 /// Degrees, 0 = right, 90 = up.
 pub fn angle((right, down): (f64, f64)) -> f64 {
     (-down).atan2(right).to_degrees()
@@ -136,6 +177,30 @@ mod tests {
                 Sample { time_us: 40, sensor: 1, dx: 0, dy: 1 },
             ]
         );
+    }
+
+    fn sample(time_us: u64, sensor: usize, right: f64, down: f64) -> Sample {
+        let m = MATRIX[sensor];
+        let det = m[0] * m[3] - m[1] * m[2];
+        let dx = (m[3] * right - m[1] * down) / det * 512.0;
+        let dy = (m[0] * down - m[2] * right) / det * 512.0;
+        Sample { time_us, sensor, dx: dx.round() as i32, dy: dy.round() as i32 }
+    }
+
+    #[test]
+    fn agreement_averages_window_direction_differences() {
+        let mut a = Agreement::default();
+        for s in [
+            sample(0, 0, 1000.0, 0.0),
+            sample(10, 1, 1000.0, 0.0),
+            sample(100_000, 0, -1000.0, 0.0),
+            sample(100_010, 1, 0.0, -500.0),
+            sample(200_000, 0, 1.0, 0.0),
+        ] {
+            a.add(&s);
+        }
+        assert!((a.degrees().unwrap() - 30.0).abs() < 0.5);
+        assert!((a.path_ratio().unwrap() - 2000.0 / 1500.0).abs() < 0.01);
     }
 
     #[test]
