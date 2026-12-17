@@ -47,7 +47,12 @@ async fn scan_devices(found: mpsc::UnboundedSender<DeviceInfo>) -> Result<()> {
 
     // Windows matches connected devices against its cached service list, which may lack the
     // stream service. So ask each connected device directly (uncached), as Web Bluetooth does.
-    let connected = step("listing connected devices", adapter.connected_devices()).await?.unwrap_or_else(|e| {
+    // CoreBluetooth lists system connections only by service.
+    #[cfg(target_os = "macos")]
+    let connected = adapter.connected_devices_with_services(&[STREAM_SVC]);
+    #[cfg(not(target_os = "macos"))]
+    let connected = adapter.connected_devices();
+    let connected = step("listing connected devices", connected).await?.unwrap_or_else(|e| {
         log::warn!("scan: listing connected devices failed: {e}");
         Vec::new()
     });
