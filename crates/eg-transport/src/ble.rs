@@ -53,7 +53,7 @@ async fn scan_devices(found: mpsc::UnboundedSender<DeviceInfo>) -> Result<()> {
     });
     log::info!("scan: {} connected BLE devices", connected.len());
     for device in connected {
-        let has_stream = tokio::time::timeout(QUERY_TIME, has_service(&device, STREAM_SVC)).await;
+        let has_stream = tokio::time::timeout(QUERY_TIME, has_service(&adapter, &device, STREAM_SVC)).await;
         let name = device.name_async().await.unwrap_or_else(|_| "Unknown".into());
         match has_stream {
             Ok(Ok(true)) => {
@@ -68,9 +68,18 @@ async fn scan_devices(found: mpsc::UnboundedSender<DeviceInfo>) -> Result<()> {
     Ok(())
 }
 
+/// macOS queries services only on a connection the app makes itself; elsewhere this is a no-op.
+async fn connect(adapter: &Adapter, device: &Device) -> Result<()> {
+    if !device.is_connected().await {
+        adapter.connect_device(device).await?;
+    }
+    Ok(())
+}
+
 /// Uncached GATT query. Uses `uuid_async` because bluer's `discover_services_with_uuid`
 /// reads UUIDs with a blocking call that panics on errors.
-async fn has_service(device: &Device, uuid: Uuid) -> Result<bool> {
+async fn has_service(adapter: &Adapter, device: &Device, uuid: Uuid) -> Result<bool> {
+    connect(adapter, device).await?;
     for service in device.discover_services().await? {
         if service.uuid_async().await? == uuid {
             return Ok(true);
@@ -87,6 +96,9 @@ pub async fn subscribe(info: &DeviceInfo) -> Result<mpsc::UnboundedReceiver<Vec<
 }
 
 async fn stream(info: DeviceInfo) -> Result<mpsc::UnboundedReceiver<Vec<u8>>> {
+    tokio::time::timeout(QUERY_TIME, connect(&info.adapter, &info.device))
+        .await
+        .map_err(|_| Error::Timeout("connecting"))??;
     let service = info.device.discover_services_with_uuid(STREAM_SVC).await?.into_iter().next();
     let service = service.ok_or(Error::NotFound("stream service"))?;
     let chrc = service.discover_characteristics_with_uuid(STREAM_CHRC).await?.into_iter().next();
