@@ -1,17 +1,14 @@
 use dioxus::prelude::*;
-use eg_device::Session;
 use eg_transport::DeviceInfo;
 use tokio::sync::mpsc;
 
 #[component]
-pub fn ConnectPage(session: Signal<Option<Session>>, status: Signal<String>) -> Element {
-    let mut session = session;
+pub fn ConnectPage(device: Signal<Option<DeviceInfo>>, status: Signal<String>) -> Element {
+    let mut device = device;
     let mut status = status;
     let mut devices = use_signal(Vec::<DeviceInfo>::new);
-    let mut busy = use_signal(|| false);
     let mut scanning = use_signal(|| false);
 
-    // Devices are listed as they are found, and can be connected to while the scan runs.
     let scan = move |_| async move {
         scanning.set(true);
         status.set(String::new());
@@ -23,29 +20,12 @@ pub fn ConnectPage(session: Signal<Option<Session>>, status: Signal<String>) -> 
             }
         };
         let (result, ()) = tokio::join!(eg_transport::scan(tx), list);
-        // A connection attempt started during the scan owns the status line.
-        if status.read().is_empty() {
-            match result {
-                Ok(()) if devices.read().is_empty() => status.set("No trackball found.".into()),
-                Ok(()) => {}
-                Err(e) => status.set(format!("Scan failed: {e}")),
-            }
+        match result {
+            Ok(()) if devices.read().is_empty() => status.set("No trackball found.".into()),
+            Ok(()) => {}
+            Err(e) => status.set(format!("Scan failed: {e}")),
         }
         scanning.set(false);
-    };
-
-    let connect = move |dev: DeviceInfo| async move {
-        busy.set(true);
-        status.set(format!("Connecting to {}…", dev.name));
-        let result = Session::connect(&dev).await;
-        busy.set(false);
-        match result {
-            Ok(s) => {
-                status.set(String::new());
-                session.set(Some(s));
-            }
-            Err(e) => status.set(format!("Connection failed: {e}")),
-        }
     };
 
     rsx! {
@@ -54,12 +34,18 @@ pub fn ConnectPage(session: Signal<Option<Session>>, status: Signal<String>) -> 
             p { class: "hint",
                 "Pair the trackball with this computer over Bluetooth and make sure it is connected, then scan."
             }
-            button { disabled: busy() || scanning(), onclick: scan, "Scan" }
+            button { disabled: scanning(), onclick: scan, "Scan" }
             ul { class: "devices",
                 for (i, dev) in devices.read().iter().cloned().enumerate() {
                     li { key: "{i}",
                         span { "{dev.name}" }
-                        button { disabled: busy(), onclick: move |_| connect(dev.clone()), "Connect" }
+                        button {
+                            onclick: move |_| {
+                                status.set(String::new());
+                                device.set(Some(dev.clone()));
+                            },
+                            "Connect"
+                        }
                     }
                 }
             }

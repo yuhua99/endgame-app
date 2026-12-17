@@ -1,17 +1,8 @@
-//! Byte links to an Endgame device. BLE only for now.
+//! BLE link to the Endgame sensor stream.
 
 mod ble;
 
-pub use ble::{open, scan, Connection, DeviceInfo};
-
-use tokio::sync::mpsc;
-
-/// Byte pipe to one device channel. `rx` ending means the channel closed.
-/// `rx` is unbounded so incoming data is never dropped or blocks the link; callers must keep reading.
-pub struct Link {
-    pub tx: mpsc::Sender<Vec<u8>>,
-    pub rx: mpsc::UnboundedReceiver<Vec<u8>>,
-}
+pub use ble::{scan, subscribe, DeviceInfo};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

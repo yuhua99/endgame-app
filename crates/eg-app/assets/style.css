@@ -6,6 +6,8 @@
   --text: #e6e7ea;
   --muted: #8b8f99;
   --accent: #7c9cff;
+  --left: #60a5fa;
+  --right: #f59e0b;
   --error: #ff7a7a;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 14px;
@@ -23,7 +25,8 @@ button:disabled { opacity: .4; cursor: default; }
 button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
 
 .connect { max-width: 420px; margin: 80px auto; padding: 0 24px; }
-.hint, .status, .placeholder { color: var(--muted); }
+.hint, .status, .muted { color: var(--muted); }
+.error { color: var(--error); }
 .devices { list-style: none; padding: 0; margin: 20px 0; }
 .devices li {
   display: flex; justify-content: space-between; align-items: center;
@@ -32,181 +35,28 @@ button.ghost { background: transparent; color: var(--text); border: 1px solid va
 }
 
 .topbar { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
-.topbar .device { font-weight: 600; }
-.topbar .firmware { color: var(--muted); flex: 1; }
-.topbar .output, .battery { color: var(--muted); }
-.battery { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
-.battery .meter { width: 36px; }
+.topbar .device { font-weight: 600; flex: 1; }
+.cards { columns: 460px; column-gap: 16px; padding: 20px; }
+.card { break-inside: avoid; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
 
-.tabs { display: flex; gap: 4px; padding: 0 20px; border-bottom: 1px solid var(--line); }
-.tab {
-  background: transparent; color: var(--muted); border-radius: 0; padding: 10px 14px;
-  border-bottom: 2px solid transparent;
-}
-.tab.active { color: var(--text); border-bottom-color: var(--accent); }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 4px 6px; text-align: right; }
+tr:first-child th { color: var(--muted); font-weight: 500; font-size: 12px; }
+th.left { color: var(--left); text-align: left; }
+th.right { color: var(--right); text-align: left; }
 
-/* Page shell: top bar and tabs keep their height, the open tab gets the rest of the window.
-   A tab scrolls by itself when its content is taller, and its action bar stays at the bottom. */
-.shell { height: 100vh; display: flex; flex-direction: column; }
-.content { flex: 1; min-height: 0; }
-.pane {
-  height: 100%; box-sizing: border-box; padding: 20px 20px 0; overflow-y: auto;
-  display: flex; flex-direction: column;
-}
-.pane[hidden] { display: none; }
-.pane > * { flex-shrink: 0; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
-.row { display: grid; grid-template-columns: 180px 1fr 90px; align-items: center; gap: 12px; padding: 6px 0; }
-.row input[type=number], .row input[type=text] {
-  width: 140px; background: var(--bg); color: var(--text); border: 1px solid var(--line);
+.arrows { display: block; width: 200px; height: 200px; margin: 8px auto; }
+.arrows circle { fill: none; stroke: var(--line); }
+.arrows line { stroke-width: 4; stroke-linecap: round; }
+.arrows .left { stroke: var(--left); }
+.arrows .right { stroke: var(--right); }
+.arrows .mean { stroke: var(--text); stroke-width: 2; }
+
+.form { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.form label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); }
+.form input {
+  background: var(--bg); color: var(--text); border: 1px solid var(--line);
   border-radius: 6px; padding: 5px 8px; font: inherit;
 }
-.row input[type=text] { width: 100%; box-sizing: border-box; }
-/* Settings cards flow into as many columns as the window fits, each card kept whole. */
-.cards { columns: 380px; column-gap: 16px; }
-.cards.wide { columns: 460px; }
-.cards .card { break-inside: avoid; }
-.card h2 + .hint { margin: 0 0 12px; }
-/* A section that starts closed: a bar that looks like a card, with a chevron; its content shows below when open. */
-.fold > summary {
-  display: flex; align-items: center; gap: 16px; cursor: pointer; list-style: none;
-  background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 16px;
-}
-/* The column layout above drops the last card's bottom margin. */
-.cards + .fold { margin-top: 16px; }
-.fold > summary::-webkit-details-marker { display: none; }
-.fold > summary:hover { border-color: var(--muted); }
-.fold > summary > div { flex: 1; }
-.fold > summary .hint { margin: 4px 0 0; }
-.fold > summary::after {
-  content: ""; width: 8px; height: 8px; margin: 0 6px; border: solid var(--muted); border-width: 0 2px 2px 0;
-  transform: translateY(-2px) rotate(45deg); transition: transform .15s;
-}
-.fold[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
-/* Rows of a narrow card, in a column of cards or on a card marked as a form. */
-.cards .row, .form .row { grid-template-columns: 140px minmax(0, 1fr) auto; }
-.cards .row .label, .form .row .label { overflow-wrap: anywhere; }
-.cards .row input[type=number], .form .row input[type=number] { width: 100%; max-width: 140px; box-sizing: border-box; }
-/* A slider takes the card's width, under its label and value. */
-.cards .row.slider, .form .row.slider { grid-template-columns: 1fr auto; }
-.cards .row.slider input, .form .row.slider input { grid-row: 2; grid-column: 1 / -1; }
-.form .row select { min-width: 0; width: 100%; }
-
-/* Lighting: the event list takes the width left beside the settings of the selected row.
-   List and settings scroll by themselves. */
-.pane > .lighting {
-  flex: 1 1 0; min-height: 240px; display: grid; gap: 24px;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 400px); grid-template-rows: minmax(0, 1fr);
-}
-.lighting > * { min-height: 0; overflow-y: auto; }
-/* Columns: swatch, name, light, vibration. With the lights off (.dark): name, vibration.
-   In a narrow window the summaries give way before the name does. */
-.event {
-  display: grid; grid-template-columns: 14px minmax(120px, 1fr) minmax(0, 150px) minmax(0, 150px); align-items: center; gap: 12px;
-  padding: 5px 8px; border-radius: 6px; cursor: pointer;
-}
-.dark .event { grid-template-columns: minmax(120px, 1fr) minmax(0, 150px); }
-.event > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.event:hover, .event.selected { background: var(--card); }
-.event.selected { box-shadow: inset 0 0 0 1px var(--accent); }
-.event.head, .event.head:hover {
-  position: sticky; top: 0; background: var(--bg); cursor: default;
-  color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em;
-}
-h2.group { margin: 12px 8px 4px; }
-.swatch { height: 14px; border-radius: 3px; border: 1px solid var(--line); box-sizing: border-box; }
-/* In the settings card a number field is as wide as its column, so its unit sits next to it. */
-.lighting .row input[type=number] { max-width: none; }
-.form .row.fade { grid-template-columns: 140px 72px auto minmax(0, 1fr); }
-.swatches { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.swatches input { width: 34px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: none; }
-.notice { display: flex; align-items: center; gap: 12px; }
-.notice > span { flex: 1; }
-.param { display: flex; align-items: center; gap: 8px; }
-.param .row { flex: 1; }
-.reset-slot { width: 64px; display: flex; justify-content: flex-end; }
-button.small { padding: 4px 10px; font-weight: 500; font-size: 12px; }
-.muted { color: var(--muted); }
-.row input[type=range] { width: 100%; accent-color: var(--accent); }
-.row input[type=checkbox] { justify-self: start; width: 18px; height: 18px; accent-color: var(--accent); }
-.value { text-align: right; font-variant-numeric: tabular-nums; }
-.meter { height: 8px; border-radius: 4px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
-.meter > div { height: 100%; }
-.meter .low { background: #ef4444; }
-.meter .mid { background: #f59e0b; }
-.meter .high { background: #22c55e; }
-
-.row select, .slot input {
-  background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit;
-}
-.row select { justify-self: start; min-width: 220px; }
-.slot { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
-.slot .label { width: 184px; }
-.slot .name { flex: 1; min-width: 0; }
-.slot input { width: 100%; max-width: 260px; box-sizing: border-box; }
-.badge {
-  margin-left: 8px; padding: 1px 8px; border: 1px solid var(--accent); border-radius: 10px;
-  color: var(--accent); font-size: 12px;
-}
-a.badge { text-decoration: none; }
-
-.banner { border-color: var(--accent); }
-.toolbar { display: flex; align-items: center; gap: 4px; margin-bottom: 12px; flex-wrap: wrap; }
-.toolbar .tab { border-bottom: 2px solid transparent; }
-/* Takes the height left in the tab, so the drawing scales with the window instead of scrolling. */
-.keymap-body.split {
-  flex: 1 1 0; min-height: 280px; display: grid; gap: 24px;
-  grid-template-columns: minmax(0, 440px) minmax(300px, 1fr); grid-template-rows: minmax(0, 1fr);
-}
-.keymap-body.split > * { min-height: 0; overflow-y: auto; }
-.layout-wrap { overflow: auto; padding: 8px 0 16px; }
-.layout { position: relative; margin: 0 auto; }
-.key {
-  position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 6px;
-  padding: 2px; font-weight: 500; overflow: hidden;
-}
-.key.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
-.key .hdr { font-size: 9px; color: var(--muted); white-space: nowrap; }
-.key .lbl { font-size: 12px; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; max-width: 100%; }
-/* Height follows the window (minus top bar, tabs, layer tabs, and action bar) so the page need not scroll. */
-.endgame { display: block; width: 100%; height: 100%; max-width: 440px; margin: 0 auto; }
-.endgame .ekey { fill: #343841; stroke: #4f5662; stroke-width: 2; cursor: pointer; }
-.endgame .ekey:hover { fill: #3d424c; }
-.endgame .ekey.selected { fill: #2c3656; stroke: var(--accent); stroke-width: 5; }
-.endgame text { font-family: inherit; text-anchor: middle; fill: var(--text); pointer-events: none; }
-.endgame .hdr, .endgame .caption { font-size: 15px; fill: var(--muted); }
-.endgame .lbl { font-size: 22px; font-weight: 600; }
-.editor select, .editor input[type=search] {
-  background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font: inherit;
-  width: 100%; min-width: 0; box-sizing: border-box;
-}
-.editor .row { grid-template-columns: 96px minmax(0, 1fr); }
-.hid { display: flex; flex-direction: column; gap: 6px; }
-.mods { display: flex; flex-wrap: wrap; gap: 10px; color: var(--muted); font-size: 12px; }
-.mods label { display: flex; align-items: center; gap: 4px; }
-
-/* Logs: the list takes the height left in the tab. A reversed column keeps it scrolled to the
-   newest line; the auto margin puts a short list at the top. */
-.pane > .log {
-  flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column-reverse;
-  font-family: ui-monospace, Consolas, monospace; font-size: 13px;
-}
-.log > div { margin-bottom: auto; }
-.line { display: flex; gap: 10px; padding: 1px 0; }
-.line .time, .line .mark { color: var(--muted); flex-shrink: 0; }
-.line .text { white-space: pre-wrap; overflow-wrap: anywhere; }
-.line.sent .text { color: var(--accent); }
-.line.failed .text { color: var(--error); }
-.actions .command {
-  flex: 1; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line);
-  border-radius: 6px; padding: 6px 8px; font: inherit;
-}
-
-/* Last item of a tab: pushed to the bottom when the content is short, stuck there while it scrolls. */
-.actions {
-  position: sticky; bottom: 0; margin: auto -20px 0; display: flex; justify-content: flex-end; align-items: center;
-  gap: 8px; padding: 12px 20px; background: var(--bg); border-top: 1px solid var(--line);
-}
-.actions .error, .actions .prompt { flex: 1; }
-.error { color: var(--error); }
+.buttons { display: flex; gap: 8px; }
+.segments { padding-left: 18px; color: var(--muted); }

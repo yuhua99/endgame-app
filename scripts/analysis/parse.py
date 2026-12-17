@@ -2,7 +2,7 @@
 # /// script
 # dependencies = []
 # ///
-"""Splits a record_raw.py log into segments: {"<ball>/<step>": [(t_us, sensor, dx, dy, squal, shutter), ...]}."""
+"""Splits an app-recorded raw log into segments: {"<ball>/<step>": [(t_us, sensor, dx, dy, squal, shutter), ...]}."""
 import re
 import sys
 

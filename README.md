@@ -1,6 +1,6 @@
 # Endgame App
 
-Desktop configurator for the Endgame trackball over Bluetooth. See [ARCHITECTURE.md](ARCHITECTURE.md).
+Sensor monitor for the Endgame trackball over Bluetooth. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Build
 
@@ -8,7 +8,7 @@ Requires Rust (https://rustup.rs).
 
 ```sh
 cargo build --release -p eg-app       # app: target/release/endgame(.exe)
-cargo test --workspace --exclude eg-app
+cargo test --workspace
 ```
 
 - Windows: needs the WebView2 runtime (preinstalled on Windows 10/11).
